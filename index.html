@@ -602,6 +602,18 @@ html.gal-open{overflow:hidden}
 :root[data-theme="dark"]{--glow-o:.4;--glow-core:#FCD8E0;--glow-ice:#B0CDF1;--glow-lilac:#EEDDF6;--glow-mist:#699FCB;--glow-deep:#365CBD;--glow-grain:.27}
 @media (hover:none),(pointer:coarse),(prefers-reduced-motion: reduce){ .glow{display:none} }
 
+/* hairlines catch the cursor light: the part of a rule under the light turns lilac (dark) or cornflower (light: a pale line
+   on pale paper needs colour, not more white). One gradient, fixed to the viewport, centred where the light's bright point is;
+   the script sets --gx/--gy/--ga. With no light running (touch, reduced motion) --ga stays 0 and nothing shows. */
+:root{--rule-hi:146 186 236;--rule-a:1}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--rule-hi:238 221 246;--rule-a:.58} }
+:root[data-theme="dark"]{--rule-hi:238 221 246;--rule-a:.58}
+.project{position:relative}
+.project::before,.cs-next::before{content:"";position:absolute;left:0;right:0;top:-1px;height:1px;pointer-events:none}
+.project::before,.cs-next::before,.pre-facts::before{
+  background-image:radial-gradient(200px circle at var(--gx,-999px) var(--gy,-999px),rgb(var(--rule-hi) / calc(var(--ga,0) * var(--rule-a))),rgb(var(--rule-hi) / 0) 100%);
+  background-attachment:fixed}
+
 /* ── grid overlay (press G) ── */
 .overlay{position:fixed;inset:0;pointer-events:none;z-index:30}
 .overlay .wrap,.overlay .grid{height:100%}
@@ -1157,7 +1169,9 @@ html.gal-open{overflow:hidden}
       g.clearRect(0, 0, glow.width, glow.height);
       const still = t - moved > 350;   // stopped: fade slowly (~5s); moving: back to full quickly (~0.3s)
       dim = still ? Math.max(0, dim - dt / 5) : Math.min(1, dim + dt / .3);
-      g.globalAlpha = dim * dim * (3 - 2 * dim); g.drawImage(off, 0, 0, off.height, off.height, x0, y0, M, M); g.globalAlpha = 1;
+      const ga = dim * dim * (3 - 2 * dim), rs = document.documentElement.style;   // where the rules light up, and how much
+      rs.setProperty('--gx', (cx + lx * .6).toFixed(1) + 'px'); rs.setProperty('--gy', (cy + ly * .6).toFixed(1) + 'px'); rs.setProperty('--ga', (ga * (glow.classList.contains('on') ? 1 : 0)).toFixed(3));
+      g.globalAlpha = ga; g.drawImage(off, 0, 0, off.height, off.height, x0, y0, M, M); g.globalAlpha = 1;
       g.globalCompositeOperation = 'destination-out'; g.globalAlpha = col.grain * dim; g.fillStyle = pat; g.fillRect(x0, y0, M, M); g.globalAlpha = 1;
       g.globalCompositeOperation = 'source-over';
       raf = (dim > 0 || moving > 3) ? requestAnimationFrame(frame) : (last = 0, 0);   // sleeps once it has settled and faded
