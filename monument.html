@@ -759,6 +759,7 @@ html.gal-open{overflow:hidden}
 .cs-stat b{display:flex;align-items:center;gap:.12em;font-family:var(--display);font-weight:400;font-size:var(--fs-h2);line-height:1;letter-spacing:-.01em;white-space:nowrap}
 .cs-stat .ar{flex:none;color:currentColor} .cs-stat .ar-up{height:.86em;width:auto;margin-right:.08em} .cs-stat .ar-rt{height:.32em;width:auto;margin:0 .14em}   /* thin drawn arrows, like Ling's */
 .cs-stat span{font-size:var(--fs-body);line-height:1.45;color:var(--ink-2);max-width:18em}
+.cs-stats-wide{margin-top:var(--s-6)} .cs-stats-wide .cs-stat span{max-width:28em}   /* a single figure: more room above, two wide lines */
 .cs-clips{display:grid;gap:var(--s-4)} @media (min-width:1024px){ .cs-clips{grid-template-columns:repeat(2,minmax(0,1fr))} } .cs-clip-tag{margin:0 0 var(--s-2);font-size:var(--fs-label);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)} .cs-clip video{display:block;width:100%;height:auto;border-radius:var(--radius);box-shadow:0 0 0 1px var(--line)}
 .cs-plain img{display:block;width:100%;height:auto;border-radius:var(--radius)}
 .cs-sec{padding-top:var(--section);row-gap:var(--s-5)}
@@ -833,9 +834,8 @@ html.gal-open{overflow:hidden}
 .cs-before::before,.cs-before::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
 .cs-before::before{opacity:.3;mix-blend-mode:multiply;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 -.2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E")}
 .cs-before::after{background-image:linear-gradient(rgba(23,21,31,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(23,21,31,.025) 1px,transparent 1px);background-size:32px 32px;background-position:center;
-  /* the grid wears away toward the edges (and a little, unevenly, inside), so the box edge never cuts it into a ragged outline */
-  -webkit-mask:linear-gradient(to right,transparent,#000 14%,#000 86%,transparent),linear-gradient(to bottom,transparent,#000 16%,#000 84%,transparent),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.6 0 0 0 -.75'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3C/svg%3E");-webkit-mask-composite:source-in,source-in;
-  mask:linear-gradient(to right,transparent,#000 14%,#000 86%,transparent),linear-gradient(to bottom,transparent,#000 16%,#000 84%,transparent),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035' numOctaves='3' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.6 0 0 0 -.75'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3C/svg%3E");mask-composite:intersect}
+  /* the grid fades out over its last 40px at every edge, so the panel edge never cuts it into a ragged line */
+  -webkit-mask:linear-gradient(to right,transparent,#000 40px,#000 calc(100% - 40px),transparent),linear-gradient(to bottom,transparent,#000 40px,#000 calc(100% - 40px),transparent);-webkit-mask-composite:source-in;mask:linear-gradient(to right,transparent,#000 40px,#000 calc(100% - 40px),transparent),linear-gradient(to bottom,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-composite:intersect}
 .cs-before + .cs-before{margin-top:var(--s-4)}
 .cb-tag{position:absolute;left:var(--s-6);top:var(--s-5);margin:0;font-size:var(--fs-label);font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:#5D5970}
 .cb-tag .dot{background:#5D5970}
