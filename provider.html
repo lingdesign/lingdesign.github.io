@@ -1020,6 +1020,8 @@ html[data-depth="dive"] .depth-tg .dp-bead{transform:translateX(100%)}
 .q3-stack > .q3[data-pos="0"]{z-index:3;transform:none}
 .q3-stack > .q3[data-pos="1"]{z-index:2;transform:translate(-14px,10px) rotate(-3deg)}
 .q3-stack > .q3[data-pos="2"]{z-index:1;transform:translate(10px,18px) rotate(3.5deg)}
+/* on hover the top card lifts a little to the left and tilts off the pile, so it reads as a card you can flip */
+@media (hover:hover){ .q3-stack:hover > .q3[data-pos="0"]{transform:translate(-22px,-6px) rotate(-4deg)} }
 .q3-stack > .q3[data-pos="3"]{z-index:0;transform:translate(-6px,26px) rotate(-1.5deg)}
 .q3-stack > .q3.sending{z-index:4;transform:translate(-58%,-4%) rotate(-9deg);transition-duration:.32s;transition-timing-function:cubic-bezier(.4,0,.6,1)}
 .q3-stack > .q3:not([data-pos="0"]) .qc,.q3-stack > .q3:not([data-pos="0"]) .q3-back{box-shadow:0 1px 0 #ECE9F7,0 2px 0 #E4E0F2,0 3px 1px #DCD7EC,0 6px 14px -8px rgba(104,92,214,.18)}   /* cards underneath: a thin edge only, so the stack casts one glow, like the single card beside it */
