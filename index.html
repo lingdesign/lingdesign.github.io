@@ -629,7 +629,7 @@ html.gal-open{overflow:hidden}
    like coloured liquid, stirred by the cursor's movement, with the brightest light where the cursor is. Behind the phones
    and under the cover's grain; mouse only; off for reduced motion. */
 .cover-light{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:0;transition:opacity .6s ease;filter:blur(14px);transform:scale(1.06)}
-.p-visual.lit .cover-light{opacity:var(--cl-o,.85)}
+.p-visual.lit .cover-light,.cs-hero.lit .cover-light,.mo-hero.lit .cover-light{opacity:var(--cl-o,.85)}   /* also the case studies' title shots */
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--cl-o:.7} }
 :root[data-theme="dark"]{--cl-o:.7}
 
@@ -781,9 +781,9 @@ html.gal-open{overflow:hidden}
         </header>
         <a class="p-visual cover cover-monument" href="monument.html" aria-label="Onboarding redesign case study">
           <span class="stage" aria-hidden="true">
-            <img style="--lq:url(data:image/webp;base64,UklGRtQAAABXRUJQVlA4WAoAAAAQAAAAEwAAEwAAQUxQSDsAAAABN0CQbeMz7ms+1YiIgHaoCQCkYf6rABUo4W0I+6eA0z+i/xPwEsY+ipPdgpVwM/g2blYbKU52X059AABWUDggcgAAAHAEAJ0BKhQAFAA+7WiuUKmlpCKoCqkwHYllAMssEibPmplzyQ6Tsv+iK/sAAP0BMtiGZLWgarTEZAguP3acvs8WMFuJnNzXVCNwTAlVpdZLsTh75fsbyOgz+kjeErcGbul+iSSV7ESnPorQ381rLgAAAA==)" class="tile lq" src="assets/monument/tile-1.webp" alt="" width="600" height="598" loading="lazy" decoding="async">
-            <img style="--lq:url(data:image/webp;base64,UklGRvoAAABXRUJQVlA4WAoAAAAQAAAAEwAAEwAAQUxQSD0AAAABN6CQbQSIaNbDvEcjIuL/MVATAEjD/FcBKlDC2xD2TwGnf0T/J+AljH0UJ7sFK+Fm8G3crDZSnOy+nPoAAFZQOCCWAAAAsAQAnQEqFAAUAD7tZKtPqaUjojAYCAEwHYllAMHMEDfsB5INMvyfrvEUl00dAAD+4arg0SQZW0v6c8XbPAIQdTqk7T3+qqwwl1Unsa5zWNg5Hd+B7DNFkdOXOJXHJ32QbYrukAcJtjB+6gnwggujs2iIP2yxNWYfhNc0xf0d3zoKLiuO/V9IWsLo8HKcln19Y8uxAAAA)" class="tile lq" src="assets/monument/tile-2.webp" alt="" width="600" height="600" loading="lazy" decoding="async">
-            <img style="--lq:url(data:image/webp;base64,UklGRsoAAABXRUJQVlA4WAoAAAAQAAAAEwAAEwAAQUxQSDsAAAABN0CQbeMz7ms+1YiIgHaoCQCkYf6rABUo4W0I+6eA0z+i/xPwEsY+ipPdgpVwM/g2blYbKU52X059AABWUDggaAAAAJAEAJ0BKhQAFAA+7WqvUKmlpCKoCqkwHYlpAAAudKLrDiLHLdA3nrOk/xf2AAD+8ds1479RwiXVwNEIlbBx+yey1Uafsk1H8JnmLeK71DnRWE7EZ9BDYFDKcdDmbKCCIkVojz7MAAAA)" class="tile lq" src="assets/monument/tile-3.webp" alt="" width="600" height="598" loading="lazy" decoding="async">
+            <img class="tile" src="assets/monument/tile-1.webp" alt="" width="600" height="598" loading="lazy" decoding="async">
+            <img class="tile" src="assets/monument/tile-2.webp" alt="" width="600" height="600" loading="lazy" decoding="async">
+            <img class="tile" src="assets/monument/tile-3.webp" alt="" width="600" height="598" loading="lazy" decoding="async">
           </span>
           <span class="sr">Three moments from the new onboarding: create an account, choose doctor or therapist appointments at $25 each, then pay for the appointment you picked.</span>
         </a>
@@ -907,7 +907,7 @@ html.gal-open{overflow:hidden}
 
 <footer class="site-foot" id="contact">
   <div class="wrap grid">
-    <h2><span class="headshot"><img style="--lq:url(data:image/webp;base64,UklGRjQBAABXRUJQVlA4WAoAAAAQAAAAEwAAEwAAQUxQSEgAAAABR0AmYJk0lwL6CSIiQjNPDdjEttWIYIISCahAAwKiBNrMEw6bt4/ov4Cg0AMzlJ0AkDTL2Ig+1qLBFQm/MHHF0Y2jQ3K/xgFWUDggxgAAALAFAJ0BKhQAFAA+7XCwUqmmJKKoCAEwHYlkAJ0y67hr7WEs1tDqps6gz+zjTiyOQsRFB9GlAAD+17ZH+LNbddTgh47xPCOUljQnjLU3f20Clftqn5mkm4eVWKZGdEANgzpWWvlUf34hfDmPbkvYTaFfvguAOtkvV7Jj2ZwqAnvXAgvadu5DM+LRHgAVzv3q+GmvSqsBf3M/9OL4mvRkvfAZvl2x+vkMHAqYfZhAkLjdXsy0fgZHmk+qkQYGUlOFDHb72QAAAA==)" class="lq" src="assets/headshot.webp" alt="Ling-Hsuan Wang" width="275" height="275" loading="lazy" decoding="async"></span><span>Let’s talk about your product.</span></h2>
+    <h2><span class="headshot"><img src="assets/headshot.webp" alt="Ling-Hsuan Wang" width="275" height="275" loading="lazy" decoding="async"></span><span>Let’s talk about your product.</span></h2>
     <p class="foot-note">I’m looking for my next Staff or Senior role on a team building care people can rely on. Always happy to talk about healthcare products, design, and creative practice.</p>
     <div class="contact">
       <p class="contact-links"><a class="addr" id="addr" href="mailto:linghsuanwang@gmail.com">linghsuanwang@gmail.com</a><i class="dot"></i><a href="https://www.linkedin.com/in/wendylingwang/" target="_blank" rel="noopener">LinkedIn</a></p>
@@ -1315,7 +1315,7 @@ html.gal-open{overflow:hidden}
   if (matchMedia('(hover:hover) and (pointer:fine) and (prefers-reduced-motion: no-preference)').matches) {
     const COLS = ['#EEDDF6', '#B0CDF1', '#FCD8E0', '#92BAEC', '#FFE1C0', '#EDEEFE', '#C5C4F2'];   // lilac, mist blue, rose, cornflower, peach, ice, hero lavender
     const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-    document.querySelectorAll('.p-visual.cover').forEach(cov => {
+    document.querySelectorAll('.p-visual.cover, .cs-hero, .mo-hero').forEach(cov => {
       let cv = null, g, W = 0, H = 0, raf = 0, last = 0, mx = .5, my = .5, pmx = .5, pmy = .5, inside = false, fade = 0, T = Math.random() * 100, B = [];
       const S = 5;   // draw at 1/5 size: soft light needs no detail, and the CSS blur smooths it
       const setup = () => {
