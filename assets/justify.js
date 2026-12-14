@@ -7,6 +7,12 @@
 // a normal space. Words are never broken across lines: no hyphenation, and a word that has its own hyphen
 // ("insurance-covered") stays whole (Ling, Dec 14: "hyphens make it hard to read"). Both TLDR and Dive in
 // are set upfront, so the switch's crossfade measures final heights. A resize re-sets the column; a font that finishes loading late re-sets all.
+//
+// Limits (Ling, Dec 14: a squeezed line reads as crowded): word gaps never go under 80% of a normal space, letters
+// move at most 0.3px either way, and no line, the last one included, runs past the column. If the best breaks break a
+// limit, the paragraph is tried with one more line; if that fails too, it stays ragged. Gaps may open past 150% (loose)
+// when nothing better exists. A block marked data-pull="N" (the homepage intro and summaries) may pull its right edge
+// in by up to N px, to the widest width where none of its paragraphs has a loose line; all its paragraphs share it.
 import { prepare, addKerning, breakLines, getLineText } from './vendor/fast-justify/index.js';
 
 const state = {
@@ -15,6 +21,8 @@ const state = {
   minWidth: 520,         // px of column: phones (about 350–390px) stay ragged
   hang: true,            // closing punctuation and opening quotes hang a little into the margins
 };
+const RULE = { shrink: 0.2, letterSpacing: 0.3 };   // see Limits above
+const LOOSE = 0.5;                                  // a gap over 150% of a space counts as loose
 
 const ORIG = new WeakMap();   // p → its original text
 const SET = new WeakMap();    // p → { key, w, lines, fixed }
@@ -23,9 +31,10 @@ const seen = new Set();       // every paragraph we have touched, to re-set or r
 
 const ctx = document.createElement('canvas').getContext('2d');
 let ctxFont = '';
-const measureFor = font => s => { if (ctxFont !== font) { ctx.font = font; ctxFont = font; } return ctx.measureText(s).width; };
+const measureFor = (font, ls) => s => { if (ctxFont !== font) { ctx.font = font; ctxFont = font; } return ctx.measureText(s).width + s.length * ls; };
 
 const fontOf = cs => `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+const baseLs = cs => { const v = parseFloat(cs.letterSpacing); return Number.isFinite(v) ? v : 0; };
 
 // the column width a paragraph is set to, also while it is hidden (the other depth of TLDR / Dive in)
 const widthOf = p => {
@@ -38,7 +47,7 @@ const widthOf = p => {
 
 const restore = p => {
   if (!ORIG.has(p)) return;
-  if (SET.has(p)) { p.textContent = ORIG.get(p); p.classList.remove('jx'); }
+  if (SET.has(p)) { p.textContent = ORIG.get(p); p.classList.remove('jx'); p.style.maxWidth = ''; }
   SET.delete(p);
 };
 
@@ -55,19 +64,29 @@ const runsOf = t => {
   return out;
 };
 
-const prepared = (text, font) => {
-  const key = `${font}|${text}`;
+const prepared = (text, font, ls) => {
+  const key = `${font}|${ls}|${text}`;
   let pr = PREP.get(key);
   if (!pr) {
-    const m = measureFor(font);
-    pr = prepare(runsOf(text), m);
-    pr = addKerning(pr, m);
+    const m = measureFor(font, ls);
+    pr = { pr: addKerning(prepare(runsOf(text), m), m), sp: m(' ') };
     PREP.set(key, pr);
   }
   return [pr, key];
 };
 
-const render = (p, pr, lines) => {
+// lines within the limits, or null
+const fits = (L, w, sp) => L.every(l => l.endOffset === undefined && l.residual > -0.01
+  && l.wordSpacing >= -RULE.shrink * sp - 1e-6 && !(l.isLast && l.naturalWidth > w + l.endHang + 0.5));
+const solve = (pr, sp, w, bo) => {
+  const L = breakLines(pr, w, bo).lines;
+  if (fits(L, w, sp)) return L;
+  try { const L2 = breakLines(pr, w, { ...bo, lineCount: L.length + 1 }).lines; if (fits(L2, w, sp)) return L2; } catch (e) { /* no such setting */ }
+  return null;
+};
+const worstGap = (L, sp) => L.reduce((m, l) => l.isLast ? m : Math.max(m, l.wordSpacing / sp), 0);
+
+const render = (p, pr, lines, base) => {
   const f = document.createDocumentFragment();
   lines.forEach((ln, i) => {
     const s = document.createElement('span');
@@ -75,7 +94,7 @@ const render = (p, pr, lines) => {
     s.textContent = getLineText(pr, ln);
     if (!ln.isLast) {
       if (ln.wordSpacing) s.style.wordSpacing = ln.wordSpacing.toFixed(3) + 'px';
-      if (ln.letterSpacing) s.style.letterSpacing = ln.letterSpacing.toFixed(3) + 'px';
+      if (ln.letterSpacing) s.style.letterSpacing = (base + ln.letterSpacing).toFixed(3) + 'px';
     }
     if (ln.startHang) s.style.marginLeft = (-ln.startHang).toFixed(3) + 'px';
     f.append(s);
@@ -85,23 +104,68 @@ const render = (p, pr, lines) => {
   p.classList.add('jx');
 };
 
-const setOne = p => {
+const textOf = p => ORIG.get(p).replace(/[ \t\n\r\f]+/g, ' ').trim();
+const options = () => {
+  const bo = { ...RULE, ...(state.hang ? {} : { hangPunctuation: 0, hangQuotes: 0 }) };
+  if (state.letterSpacing !== undefined) bo.letterSpacing = Math.min(state.letterSpacing, RULE.letterSpacing);
+  return bo;
+};
+const isOn = w => w > 0 && (state.mode === 'all' || (state.mode === 'wide' && w >= state.minWidth));
+const own = p => {
   if (!ORIG.has(p)) {
-    if (p.children.length) return;        // only plain-text paragraphs
+    if (p.children.length) return false;    // only plain-text paragraphs
     ORIG.set(p, p.textContent);
   }
   seen.add(p);
+  return true;
+};
+const specOf = p => {
+  const cs = getComputedStyle(p), base = baseLs(cs);
+  const [{ pr, sp }, key] = prepared(textOf(p), fontOf(cs), base);
+  return { p, pr, sp, base, key };
+};
+
+const setOne = p => {
+  if (!own(p)) return;
   const w = Math.floor(widthOf(p) * 100) / 100;
-  const on = w > 0 && (state.mode === 'all' || (state.mode === 'wide' && w >= state.minWidth));
-  if (!on) { if (state.mode === 'off' || w > 0) restore(p); return; }   // w = 0: not laid out, leave as is
-  const font = fontOf(getComputedStyle(p));
-  const [pr, key] = prepared(ORIG.get(p).replace(/[ \t\n\r\f]+/g, ' ').trim(), font);
-  const k = `${key}|${state.hang ? 1 : 0}`, cur = SET.get(p);
+  if (!isOn(w)) { if (state.mode === 'off' || w > 0) restore(p); return; }   // w = 0: not laid out, leave as is
+  const g = specOf(p), k = `${g.key}|${state.hang ? 1 : 0}`, cur = SET.get(p);
   if (cur && cur.key === k && cur.w === w) return;
-  const lines = breakLines(pr, w, state.hang ? {} : { hangPunctuation: 0, hangQuotes: 0 }).lines;
-  if (lines.some(ln => ln.endOffset !== undefined)) { restore(p); return; }   // never break inside a word
-  render(p, pr, lines);
-  SET.set(p, { key: k, w, lines, fixed: false });
+  const lines = solve(g.pr, g.sp, w, options());
+  if (!lines) { restore(p); return; }
+  render(p, g.pr, lines, g.base);
+  SET.set(p, { key: k, w, col: w, lines, sp: g.sp, fixed: false });
+};
+
+// a block that may pull its right edge in: all its paragraphs share the widest width with no loose line
+const contentWidth = el => { const cs = getComputedStyle(el); return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); };
+const setBlock = (host, ps, pull) => {
+  ps = ps.filter(own);
+  if (!ps.length) return;
+  // the column is the narrowest paragraph's own width with no pull-in applied (a paragraph may have a max-width of its own)
+  const prev = ps.map(p => p.style.maxWidth);
+  ps.forEach(p => { p.style.maxWidth = ''; });
+  const col = host.offsetParent ? Math.floor(Math.min(...ps.map(p => p.clientWidth || contentWidth(host))) * 100) / 100 : 0;
+  ps.forEach((p, i) => { p.style.maxWidth = prev[i]; });
+  if (!isOn(col)) { if (state.mode === 'off' || col > 0) ps.forEach(restore); return; }
+  const specs = ps.map(specOf), bo = options();
+  const k = `${specs.map(g => g.key).join('||')}|${state.hang ? 1 : 0}|${pull}`;
+  if (ps.every(p => { const c = SET.get(p); return c && c.key === k && c.col === col; })) return;
+  let best = null;
+  for (let d = 0; d <= pull; d++) {
+    const w = Math.floor(col) - d, sets = [];
+    let worst = 0;
+    for (const g of specs) { const L = solve(g.pr, g.sp, w, bo); if (!L) { worst = Infinity; break; } sets.push(L); worst = Math.max(worst, worstGap(L, g.sp)); }
+    if (worst === Infinity) continue;
+    if (!best || worst < best.worst) best = { w, sets, worst };
+    if (worst <= LOOSE) break;
+  }
+  if (!best) { ps.forEach(restore); return; }
+  specs.forEach((g, i) => {
+    render(g.p, g.pr, best.sets[i], g.base);
+    g.p.style.maxWidth = best.w + 'px';
+    SET.set(g.p, { key: k, w: best.w, col, lines: best.sets[i], sp: g.sp, fixed: false });
+  });
 };
 
 // Canvas and the page can differ by a fraction of a pixel per line. On paragraphs that are showing, read where each
@@ -122,6 +186,7 @@ const correct = () => {
       prevTop = r ? r.top : prevTop;
       const ln = st.lines[i];
       if (r && !ln.isLast) rows.push({ s, ln, delta: left + st.w + ln.endHang - r.right });
+      if (r && ln.isLast && r.right > left + st.w + ln.endHang + 1) bad = true;   // the last line runs past the column
     });
     jobs.push({ p, st, rows, bad });
   }
@@ -130,7 +195,10 @@ const correct = () => {
     for (const { s, ln, delta } of j.rows) {
       if (Math.abs(delta) > j.st.w * 0.06) { restore(j.p); break; }
       const gaps = (s.textContent.match(/ /g) || []).length;
-      if (gaps && Math.abs(delta) > 0.2) s.style.wordSpacing = (ln.wordSpacing + delta / gaps).toFixed(3) + 'px';
+      if (!gaps || Math.abs(delta) <= 0.2) continue;
+      const ws = ln.wordSpacing + delta / gaps;
+      if (ws < -(RULE.shrink + 0.05) * j.st.sp) { restore(j.p); break; }   // the nudge would squeeze past the limit
+      s.style.wordSpacing = ws.toFixed(3) + 'px';
     }
     if (SET.has(j.p)) j.st.fixed = true;
   }
@@ -142,9 +210,13 @@ const run = async () => {
   running = true;
   try {
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const blocks = new Map();
     for (const p of document.querySelectorAll(state.selector)) {
+      const host = p.parentElement && p.parentElement.closest('[data-pull]'), pull = host ? parseInt(host.dataset.pull, 10) : NaN;   // the nearest wrapper that allows a pull-in
+      if (pull > 0) { if (!blocks.has(host)) blocks.set(host, []); blocks.get(host).push(p); continue; }
       try { setOne(p); } catch (e) { restore(p); }
     }
+    for (const [host, ps] of blocks) { try { setBlock(host, ps, parseInt(host.dataset.pull, 10)); } catch (e) { ps.forEach(restore); } }
     for (const p of seen) if (!p.isConnected) seen.delete(p);
     try { correct(); } catch (e) { /* the set text stays; only the fine nudge is skipped */ }
     document.documentElement.dataset.justify = state.mode;
@@ -156,7 +228,7 @@ const run = async () => {
 const schedule = () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; run(); }); };
 
 export const configure = opts => { Object.assign(state, opts); schedule(); };
-export const options = () => ({ ...state });
+export const settings = () => ({ ...state });
 
 export const start = opts => {
   Object.assign(state, opts || {});
