@@ -1133,6 +1133,10 @@ html[data-depth="dive"] .depth-tg .dp-bead{transform:translateX(100%)}
 .ix-depth .depth-tg{height:30px;padding:3px}
 .ix-depth .depth-tg button{min-width:0;padding:0 10px;line-height:24px;font-size:var(--fs-label)}
 .ix-depth .depth-tg .dp-bead{top:3px;left:3px;height:24px;width:calc(50% - 3px)}
+</style><style id="justify-css">
+.jx{text-wrap:wrap}
+.jl{white-space:nowrap}
+@media print{.jx .jl{white-space:normal;word-spacing:normal!important;letter-spacing:normal!important;margin-left:0!important}}
 </style>
 </head>
 <body>
@@ -1738,6 +1742,9 @@ html[data-depth="dive"] .depth-tg .dp-bead{transform:translateX(100%)}
       set(n.dataset.depth); n.focus(); });
   });
 })();
+</script><script type="module" id="justify-js">
+import { start } from './assets/justify.js';
+start();
 </script>
 </body>
 </html>
