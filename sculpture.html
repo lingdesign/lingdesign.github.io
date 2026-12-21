@@ -146,6 +146,7 @@ td.r,th.r{text-align:right}
     <div class="stage-foot">
       <span class="hint" id="hint">Drag to orbit · tap the sculpture to set it turning</span>
       <div class="foot-btns">
+        <button class="ghost" id="asmBtn" title="Drop the pieces in again">Assemble</button>
         <button class="ghost" id="nudge">Nudge</button>
         <button class="ghost save" id="save"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5h8v11L7 9.6 3 12.5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span>Save</span></button>
       </div>
@@ -908,7 +909,7 @@ function leafObj(lf, mirror){
   return g;
 }
 function armObj(A){
-  const g = new THREE.Group();
+  const g = new THREE.Group(); A.obj = g;
   const curve = new THREE.CatmullRomCurve3(A.rel.map(q=>new THREE.Vector3(q[0],q[1],0)));
   g.add(mesh(geo(new THREE.TubeGeometry(curve, 96, A.wr, 10, false)), WIRE));
   // hook loop at the balance point, turned 90° so the loop above can link it
@@ -917,17 +918,21 @@ function armObj(A){
     const E = k.relE;
     if (k.type==='mounted'){
       const lg = new THREE.Group(); lg.position.set(E[0],E[1],0); lg.rotation.z = k.ang;
-      const lo = leafObj(k.leaf, side===0); lo.rotation.x = k.leaf.twist * (side===0?-1:1); lg.add(lo); g.add(lg);
+      const lo = leafObj(k.leaf, side===0); lo.rotation.x = k.leaf.twist * (side===0?-1:1); lg.add(lo); g.add(lg); k.obj = lg;
       const cap = mesh(geo(new THREE.SphereGeometry(A.wr,10,8)), WIRE); cap.position.set(E[0],E[1],0); g.add(cap);
     } else {
       const eye = mesh(torus(3.4, Math.max(.7,A.wr*.75)), WIRE); eye.position.set(E[0], E[1]-3.4, 0); g.add(eye);
-      const joint = new THREE.Group(); joint.position.set(E[0], E[1]-6.2, 0); g.add(joint);
+      // plumb: hangs from the eye; the assembly turns it against the arm's lean, plus the part's own sway
+      const plumb = new THREE.Group(); plumb.position.set(E[0], E[1], 0); g.add(plumb);
+      const joint = new THREE.Group(); joint.position.y = -6.2; plumb.add(joint);
       const h = k.h - 6.2;
       const node = k.type==='arm' ? k.node : k.pend;
       if (h > 9){ const r = mesh(rod(h-7, .85), WIRE); r.position.y = -(h-7)/2; joint.add(r); }
+      const drop = new THREE.Group(); joint.add(drop);   // the assembly lifts this to drop a pendant in from above
       const inner = k.type==='arm' ? armObj(k.node) : pendantObj(k.pend);
-      inner.position.y = -h; joint.add(inner);
-      JOINTS.push(makeJoint(joint, node));
+      inner.position.y = -h; drop.add(inner);
+      Object.assign(k, { plumb, drop, obj:inner });
+      JOINTS.push(k.J = node.J = makeJoint(joint, node));
     }
   });
   return g;
@@ -1293,13 +1298,14 @@ function baseObj(spec){
 let ROOTG = null;
 function disposeAll(){ if (ROOTG) scene.remove(ROOTG); GEOS.forEach(g=>g.dispose()); MATS.forEach(m=>m.dispose()); GEOS=[]; MATS=[]; JOINTS=[]; }
 function build(reframe){
+  if (ASM){ asmFinish(); ASM = null; }   // the pieces it was moving are about to be rebuilt
   disposeAll();
   WIRE = wireMat();
   const st = STUDY, root = st.root;
   ROOTG = new THREE.Group();
   const top = new THREE.Group(); ROOTG.add(top);
   const ro = armObj(root); top.add(ro);
-  const rootJ = makeJoint(top, root); JOINTS.unshift(rootJ);
+  const rootJ = root.J = makeJoint(top, root); JOINTS.unshift(rootJ);
   rootJ.rest = rootJ.th = (Math.random()-.5)*.5; top.rotation.y = rootJ.rest;
   let floorY;
   let baseG = null;
@@ -1334,8 +1340,10 @@ function build(reframe){
   Object.assign(key.shadow.camera, { left:-span*.8, right:span*.8, top:span*.8, bottom:-span*.8, near:10, far:span*4 });
   key.shadow.camera.updateProjectionMatrix();
   LASTFRAME = [tgt, hh, ww];
+  BASEG = baseG;
   if (reframe) frame(tgt, hh, ww);
 }
+let BASEG = null;
 let LASTFRAME = null, WALL = { y:0, z:-500 };
 const sky = $('#sky'); let skyKey = '';
 const SKY = { span:0, foot0:0 };
@@ -1400,6 +1408,7 @@ function applyBackdrop(){
   }
 }
 function frame(tgt, hh, sw){
+  endCam();
   const aspect = camera.aspect, fov = camera.fov*Math.PI/180;
   const L = layoutFor(aspect);
   const dH = (hh*1.18)/(2*Math.tan(fov/2))/L.fh;
@@ -1426,10 +1435,253 @@ function frame(tgt, hh, sw){
   fitSky();
 }
 
+/* ───────────────────────── assembly: the pieces fall into place ─────────────────────────
+   The wires (and a stabile's base) fade in together at the start, each arm hanging at the angle it
+   takes with no shapes on it. Then each shape and pendant falls from above the frame under real
+   gravity and lands where the generator placed it. Every landing pushes its arm with the piece's
+   momentum; the arm leans under the real torque of whatever is on it so far and finds level once its
+   counterweight is on. Whatever hangs from an arm lags behind its motion and sways on its wire.
+   The hook behaves like a real wire loop: a little stiff, with friction, so an arm answers within
+   about a second and the whole study is still well within 2.5 s. (Truly free loops would let an arm
+   hang near vertical until its last counterweight lands; measured 85–90° in a typical study.)
+   With every piece on, the torques balance exactly as designed, so the study rests in its designed pose.
+   A new study replaces the old one by dissolving it in place while the new pieces fall in.
+   Lengths are in mm, masses in grams, time in seconds. */
+const ASMCFG = { g:9810, landBy:1.3, wireIn:.3, spin:.3, push:.06, hookHz:1.4, damp:.36, sway:.12, maxLean:20*Math.PI/180, kick:.4, fade:1.2 };   // tuned by Ling, 21 Dec 2026
+const REDUCED = (()=>{ try{ return matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } })();
+let ASM = null; const OLDS = [];
+let ASM_HOLD = true; setTimeout(() => { if (ASM_HOLD){ ASM_HOLD = false; if (ASM && !ASM.done) asmRestart(.1); } }, 4000);   // never wait forever   // the hero holds the drop until the page has laid out and faded in
+const _av = new THREE.Vector3();
+const ease = k => k*k*(3 - 2*k);
+
+/* loads on each arm, relative to its hook, and what arrives with which piece */
+function armPrep(A){
+  A.phi = 0; A.om = 0;
+  A.wl = A.loads.filter(l => l.tag==='w').map(l => ({ m:l.m, x:l.x - A.p, y:l.y - A.hy }));
+  A.kids.forEach((k, side) => {
+    k.psi = 0; k.pw = 0;
+    if (k.type==='mounted'){ const l = A.loads.find(l => l.tag===side); k.lp = { m:l.m, x:l.x - A.p, y:l.y - A.hy }; k.on = false; }
+    else {
+      k.dm = k.m - (k.type==='arm' ? k.node.M : k.pend.M);
+      k.L = k.h + (k.type==='arm' ? 25 : Math.max(10, -(k.pend.bottom||0)*.5));   // pendulum length for its sway
+      k.on = k.type==='arm';   // a branch's wire is there from the start; a pendant arrives
+      if (k.type==='arm') armPrep(k.node);
+    }
+  });
+}
+function hungMass(k){ return !k.on ? 0 : k.dm + (k.type==='arm' ? armMass(k.node) : k.pend.M); }
+function armMass(A){ let M = 0; armLoads(A, m => { M += m; }); return M; }
+function armLoads(A, fn){   // wire, mounted shapes that are on, and whatever hangs from each eye (it pulls at the eye)
+  for (const l of A.wl) fn(l.m, l.x, l.y);
+  for (const k of A.kids){
+    if (k.type==='mounted'){ if (k.on) fn(k.lp.m, k.lp.x, k.lp.y); }
+    else { const m = hungMass(k); if (m) fn(m, k.relE[0], k.relE[1]); }
+  }
+}
+function torque(A, phi){   // gravity torque about the hook, and the arm's moment of inertia
+  const c = Math.cos(phi), s = Math.sin(phi); let T = 0, I = 0;
+  armLoads(A, (m, x, y) => { T += -ASMCFG.g*m*(x*c - y*s); I += m*(x*x + y*y); });
+  return [T, Math.max(I, 1e-6)];
+}
+const W = () => 2*Math.PI*ASMCFG.hookHz;
+function leanAt(A){   // the angle the arm rests at with the pieces on it now
+  let phi = A.phi;
+  for (let i=0; i<12; i++){ const [T, I] = torque(A, phi); phi = Math.max(-ASMCFG.maxLean*1.2, Math.min(ASMCFG.maxLean*1.2, T/(I*W()*W()))); }
+  return phi;
+}
+function armStep(A, h){
+  const [T, I] = torque(A, A.phi), w = W();
+  let acc = T/I - w*w*A.phi - 2*ASMCFG.damp*w*A.om;   // gravity, the loop's stiffness, its friction
+  const over = Math.abs(A.phi) - ASMCFG.maxLean;
+  if (over > 0){ const ws = 30; acc += -Math.sign(A.phi)*ws*ws*over - 2*.8*ws*A.om; }   // the loop can only turn so far
+  A.om += acc*h; A.phi += A.om*h;
+  const c = Math.cos(A.phi), s = Math.sin(A.phi);
+  for (const k of A.kids){   // each hanging part lags behind its eye and swings back
+    if (k.type==='mounted' || !k.on) continue;
+    const ex = k.relE[0], ey = k.relE[1];
+    const ax = -(ex*c - ey*s)*A.om*A.om - (ex*s + ey*c)*acc;   // sideways acceleration of the eye
+    const wp = Math.sqrt(ASMCFG.g/k.L);
+    k.pw += (-wp*wp*k.psi - 2*ASMCFG.sway*wp*k.pw - ax/k.L)*h; k.psi += k.pw*h;
+  }
+}
+
+function endCam(){   // land an easing view on its target and give the controls back their limits
+  if (!ASM || !ASM.cam) return;
+  const c = ASM.cam; camera.position.copy(c.to.p); controls.target.copy(c.to.t); Object.assign(controls, c.lim); ASM.cam = null;
+}
+const _p0 = new THREE.Vector3(), _p1 = new THREE.Vector3();
+function liftAbove(cam, x, y, z){   // how far a point must rise to sit just above the top edge of this view, in mm
+  _p0.set(x, y, z).project(cam); _p1.set(x, y + 100, z).project(cam);
+  const per = (_p1.y - _p0.y) / 100;
+  return per > 1e-7 ? Math.max(0, (1.06 - _p0.y) / per) : 1500;
+}
+function structureMats(skip){   // the wires, hooks, line and base: everything that isn't a falling piece
+  const out = [];
+  (function walk(o){ if (skip.has(o)) return;
+    if (o.material) for (const m of [].concat(o.material)) if (!out.some(e => e.m===m)) out.push({ m, o:m.opacity, t:m.transparent });
+    o.children.forEach(walk); })(ROOTG);
+  return out;
+}
+function setFade(list, e){   // e: 0 hidden … 1 as designed
+  for (const { m, o, t } of list){
+    const want = e < 1 || t;
+    if (m.transparent !== want){ m.transparent = want; m.needsUpdate = true; }
+    m.opacity = o*e;
+  }
+}
+function asmOrder(U, arms){   // each next piece is the one that leaves the steepest arm closest to level; top first on a tie
+  const order = [], left = U.slice();
+  const worst = () => { let w = 0; for (const A of arms){ const [T, I] = torque(A, 0); w = Math.max(w, Math.abs(T/(I*W()*W()))); } return w; };
+  while (left.length){
+    let best = 0, bs = Infinity;
+    left.forEach((u, i) => { u.kid.on = true; const sc = worst() - u.y*1e-5; u.kid.on = false; if (sc < bs){ bs = sc; best = i; } });
+    const u = left.splice(best, 1)[0]; u.kid.on = true; order.push(u);
+  }
+  order.forEach(u => { u.kid.on = false; });
+  return order;
+}
+function asmStart(delay, oldCam = null){
+  const st = STUDY; scene.updateMatrixWorld(true); camera.updateMatrixWorld(); camera.updateProjectionMatrix();
+  armPrep(st.root);
+  const U = [];
+  for (const A of st.arms) A.kids.forEach(k => { if (k.type!=='arm') U.push({ kind:k.type, kid:k, A }); });
+  for (const u of U){   // start each piece fully above the view
+    u.kid.obj.getWorldPosition(_av); const y = _av.y, low = u.kind==='mounted' ? y - u.kid.leaf.s*1.1 : y + u.kid.pend.bottom - 6;
+    let D = liftAbove(camera, _av.x, low, _av.z);
+    if (oldCam) D = Math.max(D, Math.min(liftAbove(oldCam, _av.x, low, _av.z), D*1.5));   // the view is easing in from the old framing
+    u.y = y; u.D = Math.max(80, D + 30); u.fall = Math.sqrt(2*u.D/ASMCFG.g);
+    u.spin = (Math.random()<.5 ? -1 : 1) * ASMCFG.spin * (.5 + Math.random()*.5);
+  }
+  const order = asmOrder(U, st.arms);
+  const end = Math.max(.35, ASMCFG.landBy - delay), n = order.length, first = Math.min(end, Math.max(.45, end*.38));
+  order.forEach((u, i) => {   // landings spread through the window; each starts falling in time to land on its beat
+    const land = n > 1 ? first + (end - first)*i/(n - 1) : first, T = Math.min(u.fall, land);
+    u.t0 = delay + land - T; u.phase = 'wait'; u.d = u.D; u.v = -Math.max(0, u.D/T - ASMCFG.g*T/2);   // a long drop enters already falling
+  });
+  for (const A of st.arms){ A.phi = leanAt(A); A.om = 0; }   // empty arms hang as they would, a little crooked
+  const skip = new Set(order.map(u => u.kid.obj));
+  ASM = { units:order, arms:st.arms, t:0, done:false, wire: structureMats(skip) };
+  asmApply();
+}
+function asmApply(){
+  const a = ASM;
+  setFade(a.wire, ease(Math.min(1, ASMCFG.wireIn > 0 ? a.t/ASMCFG.wireIn : 1)));
+  for (const A of a.arms){
+    A.obj.rotation.z = A.phi;
+    for (const k of A.kids) if (k.plumb) k.plumb.rotation.z = -A.phi + k.psi;   // hangs straight down, plus its sway
+  }
+  for (const u of a.units){
+    const k = u.kid, A = u.A, show = u.phase!=='wait', f = u.phase==='fall' ? u.d/u.D : 0;
+    if (u.kind==='mounted'){   // straight down in the world, whatever the arm's lean
+      k.obj.visible = show; k.obj.position.set(k.relE[0] + u.d*Math.sin(A.phi), k.relE[1] + u.d*Math.cos(A.phi), 0); k.obj.rotation.z = k.ang + u.spin*f;
+    } else {
+      k.drop.visible = show; k.drop.position.y = u.d; k.obj.rotation.z = u.spin*.5*f;
+    }
+  }
+}
+function asmLand(u){
+  const k = u.kid, A = u.A, vHit = -u.v;
+  k.on = true; u.d = 0;
+  if (u.kind==='pendant'){ u.phase = 'spring'; u.v = -vHit*.012; } else { u.phase = 'done'; u.v = 0; }   // a pendant's wire gives a little
+  // the landing pushes the arm: the piece's momentum, applied where it hooks on
+  const pt = u.kind==='mounted' ? k.lp : { x:k.relE[0], y:k.relE[1] }, c = Math.cos(A.phi), s = Math.sin(A.phi);
+  const m = u.kind==='mounted' ? k.lp.m : k.pend.M + k.dm, [, I] = torque(A, A.phi);
+  A.om += -ASMCFG.push * m * vHit * (pt.x*c - pt.y*s) / I;
+  const J = u.kind==='pendant' ? k.J : A.J;   // and sets that part turning a little
+  if (J) J.w += (Math.random()<.5 ? -1 : 1) * ASMCFG.kick * (.6 + Math.random()*.4) * J.drive;
+}
+function asmStep(dt){
+  if (ASM_HOLD) return;
+  const a = ASM; a.t += dt;
+  const n = Math.max(1, Math.ceil(dt/(1/360))), h = dt/n;
+  for (let i=0; i<n; i++){
+    for (const u of a.units){
+      if (u.phase==='wait'){ if (a.t >= u.t0) u.phase = 'fall'; else continue; }
+      if (u.phase==='fall'){ u.v -= ASMCFG.g*h; u.d += u.v*h; if (u.d <= 0) asmLand(u); }
+      else if (u.phase==='spring'){
+        const w = 30; u.v += (-w*w*u.d - 2*.6*w*u.v)*h; u.d += u.v*h;
+        if (Math.abs(u.d) < .4 && Math.abs(u.v) < 15){ u.d = 0; u.v = 0; u.phase = 'done'; }
+      }
+    }
+    for (const A of a.arms) armStep(A, h);
+  }
+  // done once every piece is on and the motion has died below what the eye can see; the rest is set exactly
+  const still = a.arms.every(A => Math.abs(A.phi) < .005 && Math.abs(A.om) < .04 && A.kids.every(k => Math.abs(k.psi||0) < .005 && Math.abs(k.pw||0) < .04));
+  const cam = a.cam;
+  if (a.t >= ASMCFG.wireIn && still && a.units.every(u => u.phase==='done')){ a.cam = null; asmFinish(); a.cam = cam; }
+  else asmApply();
+  if (a.cam) camTween(dt);
+}
+function asmFinish(){   // everything in its final place, exactly as designed
+  if (!ASM) return;
+  endCam();
+  if (!ASM.done){
+    ASM.t = Math.max(ASM.t, ASMCFG.wireIn);
+    for (const u of ASM.units){ u.kid.on = true; u.phase = 'done'; u.d = 0; u.v = 0; }
+    for (const A of ASM.arms){ A.phi = 0; A.om = 0; for (const k of A.kids){ k.psi = 0; k.pw = 0; } }
+    asmApply(); ASM.done = true;
+  }
+}
+function asmRestart(delay){   // start again from the top (the hero, once the page has framed it)
+  if (!ASM) return; asmFinish(); asmStart(delay);
+}
+function camTween(dt){   // a new study: the view eases from the old framing to the new one
+  const c = ASM.cam; c.t = Math.min(1, c.t + dt/c.dur);
+  const e = c.t<.5 ? 4*c.t*c.t*c.t : 1 - Math.pow(-2*c.t+2, 3)/2;
+  camera.position.lerpVectors(c.from.p, c.to.p, e); controls.target.lerpVectors(c.from.t, c.to.t, e);
+  if (c.t >= 1){ Object.assign(controls, c.lim); ASM.cam = null; }
+}
+function releaseOld(){   // the current study dissolves in place
+  if (!ROOTG) return false;
+  endCam();
+  const fade = []; ROOTG.traverse(o => { if (o.material) for (const m of [].concat(o.material)) if (!fade.some(e => e.m===m)) fade.push({ m, o:m.opacity, t:true }); });
+  setFade(fade, 1);   // everything transparent from here, still at full strength
+  for (const e of fade) e.m.depthWrite = false;
+  OLDS.push({ root:ROOTG, fade, geos:GEOS, mats:MATS, t:0, shadow:true });
+  GEOS = []; MATS = []; JOINTS = []; ROOTG = null; ASM = null;
+  return true;
+}
+function oldStep(dt){
+  for (let i = OLDS.length-1; i >= 0; i--){
+    const O = OLDS[i]; O.t += dt;
+    let k = Math.min(1, O.t / ASMCFG.fade);
+    if (ASM && ASM.cam) k = Math.max(k, Math.min(1, ASM.cam.t*1.6));   // the view is moving to a new framing: gone before the camera passes through it
+    setFade(O.fade, 1 - ease(k));
+    if (O.shadow && k > .35){ O.root.traverse(o => { o.castShadow = false; }); O.shadow = false; }   // shadows can't fade, so they go early
+    if (k >= 1){ scene.remove(O.root); O.geos.forEach(g => g.dispose()); O.mats.forEach(m => m.dispose()); OLDS.splice(i, 1); }
+  }
+}
+
+// ?tune: sliders for the feel of the assembly (only in the generator; the hero never shows them)
+if (/[?&]tune\b/.test(location.search)){
+  const T = document.createElement('div'); T.id = 'tune';
+  T.innerHTML = '<style>#tune{position:fixed;left:14px;top:60px;z-index:50;background:rgba(255,255,255,.94);border-radius:12px;padding:12px 14px;font:12px/1.3 -apple-system,sans-serif;color:#111;box-shadow:0 4px 20px rgba(0,0,0,.12);width:230px;max-height:calc(100vh - 80px);overflow:auto}#tune label{display:block;margin:7px 0 2px}#tune output{float:right;font-variant-numeric:tabular-nums}#tune input{width:100%}#tune button{margin-top:8px;width:100%;padding:8px;border-radius:8px;border:0;background:#1e3fd0;color:#fff;font-weight:600}#tune h4{margin:12px 0 0;font-size:11px;color:#666;font-weight:600}</style><b>Assembly feel</b>';
+  const rows = [['How the wires react'],['hookHz','Wire spring (bounces per s)',.6,3,.05],['damp','Wire friction',.08,.8,.02],['push','Push on landing',0,.2,.005],['maxLean','Deepest lean (°)',3,30,1,v=>v*Math.PI/180,v=>v*180/Math.PI],['sway','Hanging parts settle',.05,.5,.01],['kick','Turn on landing',0,.4,.02],
+    ['Timing'],['landBy','Last piece lands by (s)',.8,3,.05],['g','Gravity (× earth)',.3,1.5,.05,v=>v*9810,v=>v/9810],['wireIn','Wires fade in (s)',0,1,.05],['spin','Spin while falling',0,1,.05],['fade','Old study dissolves (s)',.4,2.5,.1]];
+  for (const [k,lab,lo,hi,st,toV,fromV] of rows){
+    if (!lab){ const H = document.createElement('h4'); H.textContent = k; T.appendChild(H); continue; }
+    const L = document.createElement('label'), cur = fromV ? fromV(ASMCFG[k]) : ASMCFG[k];
+    L.innerHTML = `${lab}<output>${(+cur).toFixed(2)}</output><input type="range" min="${lo}" max="${hi}" step="${st}" value="${cur}">`;
+    L.querySelector('input').addEventListener('input', e => { const v = +e.target.value; ASMCFG[k] = toV ? toV(v) : v; L.querySelector('output').textContent = v.toFixed(2); });
+    T.appendChild(L);
+  }
+  const b = document.createElement('button'); b.textContent = 'Replay'; b.onclick = () => STUDY && show(STUDY.seed, false, true); T.appendChild(b);
+  const c = document.createElement('button'); c.textContent = 'Copy values'; c.style.background = '#444';
+  c.onclick = () => { try{ navigator.clipboard.writeText(JSON.stringify(ASMCFG)); c.textContent = 'Copied'; }catch(e){ c.textContent = JSON.stringify(ASMCFG); } }; T.appendChild(c);
+  document.body.appendChild(T);
+}
+// ?test: lets a script step the clock frame by frame (the live loop stops drawing)
+const TESTMODE = /[?&]test\b/.test(location.search);
+if (TESTMODE) window.EQ = { step:dt => { step(dt); controls.update(); renderer.render(scene, camera); }, asm:() => ASM, study:() => STUDY, show, cfg:ASMCFG,
+  old:() => OLDS.length, lims:() => [controls.minDistance, controls.maxDistance, controls.minAzimuthAngle, controls.maxAzimuthAngle].every(Number.isFinite),
+  dbg:{ generate, S } };
+
 /* ───────────────────────── motion ───────────────────────── */
 let tPrev = performance.now(), simT = 0;
 function step(dt){
   simT += dt;
+  if (ASM && !ASM.done) asmStep(dt);
+  if (OLDS.length) oldStep(dt);
   for (const j of JOINTS){
     const n = .55*Math.sin(simT*.31+j.ph[0]) + .3*Math.sin(simT*.83+j.ph[1]) + .15*Math.sin(simT*1.9+j.ph[2]);
     const a = -j.k*(j.th-j.rest) - j.c*j.w + S.breeze*.22*j.drive*n;
@@ -1488,7 +1740,8 @@ function showCurated(i){
 let PAUSED = false, GOT_BACK = false, GOT_THEME = false, READY = false;
 function readySoon(){   // two frames after the page's layout, theme and backdrop are all in
   if (READY || !GOT_BACK || !GOT_THEME || !LAYOUT) return; READY = true;
-  requestAnimationFrame(() => requestAnimationFrame(() => { try{ parent.postMessage({type:'ready'}, location.origin); }catch(e){} }));
+  requestAnimationFrame(() => requestAnimationFrame(() => { try{ parent.postMessage({type:'ready'}, location.origin); }catch(e){}
+    ASM_HOLD = false; if (ASM && !ASM.done) asmRestart(.05); }));   // the drop starts as the page fades the frame in, measured against its real framing
 }
 addEventListener('message', e=>{
   if (e.origin !== location.origin) return;
@@ -1519,6 +1772,7 @@ addEventListener('message', e=>{
 });
 function loop(now){
   const dt = Math.min(.05, (now - tPrev)/1000); tPrev = now;
+  if (TESTMODE){ requestAnimationFrame(loop); return; }
   if (S.view==='render' && !PAUSED){
     step(dt); controls.update(); renderer.render(scene, camera);
     reportWorld();
@@ -1748,9 +2002,24 @@ function renderSheet(){
 
 /* ───────────────────────── controls ───────────────────────── */
 function newSeed(){ return 1 + Math.floor(Math.random()*99998); }
-function show(seed, reframe){
+function show(seed, reframe, assemble = reframe){
+  const go = assemble && !REDUCED && S.view==='render';
+  endCam();
+  const from = go && LASTFRAME ? { p:camera.position.clone(), t:controls.target.clone() } : null;
+  const oldCam = from ? camera.clone() : null;
+  const had = go && releaseOld();
+  if (!go){ asmFinish(); ASM = null; }
   STUDY = generate(seed);
   build(reframe);
+  if (go){
+    asmStart(.05, oldCam);
+    if (from && reframe){   // ease the view to the new framing while the old pieces fall away
+      const lim = { minDistance:controls.minDistance, maxDistance:controls.maxDistance, minAzimuthAngle:controls.minAzimuthAngle, maxAzimuthAngle:controls.maxAzimuthAngle };
+      ASM.cam = { from, to:{ p:camera.position.clone(), t:controls.target.clone() }, t:0, dur:.9, lim };
+      Object.assign(controls, { minDistance:0, maxDistance:Infinity, minAzimuthAngle:-Infinity, maxAzimuthAngle:Infinity });
+      camera.position.copy(from.p); controls.target.copy(from.t);
+    }
+  }
   renderSheet();
   if (S.view==='blue') drawBlueprint();
   $('#prev').disabled = hIdx<=0; $('#next').disabled = hIdx>=history.length-1;
@@ -1816,6 +2085,7 @@ $('#brOut').textContent = brName(S.breeze);
 
 $('#gen').addEventListener('click', fresh);
 $('#nudge').addEventListener('click', ()=>{ if (S.view==='render') nudge(); });
+$('#asmBtn').addEventListener('click', ()=>{ if (STUDY) show(STUDY.seed, false, true); });
 $('#prev').addEventListener('click', ()=>{ if (hIdx>0){ hIdx--; show(history[hIdx], true); } });
 $('#next').addEventListener('click', ()=>{ if (hIdx<history.length-1){ hIdx++; show(history[hIdx], true); } });
 document.addEventListener('keydown', e=>{
@@ -1826,7 +2096,7 @@ function setView(v){
   S.view=v; $('#vRender').setAttribute('aria-pressed', String(v==='render')); $('#vBlue').setAttribute('aria-pressed', String(v==='blue'));
   bp.hidden = v!=='blue'; glc.style.visibility = v==='blue' ? 'hidden':'visible'; sky.style.visibility = v==='blue' ? 'hidden':'visible';
   $('#hint').textContent = v==='blue' ? 'Front elevation at rest · plan shows each turning circle' : 'Drag to orbit · tap the sculpture to set it turning';
-  $('#nudge').hidden = v==='blue';
+  $('#nudge').hidden = v==='blue'; $('#asmBtn').hidden = v==='blue';
   if (v==='blue') drawBlueprint();
 }
 $('#vRender').addEventListener('click', ()=>setView('render'));
@@ -1845,6 +2115,7 @@ function lsRead(){ try { return JSON.parse(localStorage.getItem(LS_KEY)||'[]'); 
 function lsWrite(a){ try { localStorage.setItem(LS_KEY, JSON.stringify(a)); return true; } catch(e){ return false; } }
 
 function thumbnail(){
+  asmFinish();
   const W=240, H=300, c=document.createElement('canvas'); c.width=W; c.height=H; const x=c.getContext('2d');
   const b=BACKDROPS[S.backdrop];
   if (b.stops){ const g=x.createLinearGradient(0,0,0,H); b.stops.forEach(st=>g.addColorStop(st[0],st[1])); x.fillStyle=g; } else x.fillStyle=b.c;
