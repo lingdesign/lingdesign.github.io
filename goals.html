@@ -244,6 +244,16 @@ p{text-wrap:pretty}
 html .rv{opacity:0;transform:translateY(24px);transition:opacity var(--rv-t,.8s) cubic-bezier(.2,.7,.2,1) var(--rv-d,0ms),transform calc(var(--rv-t,.8s) + .1s) cubic-bezier(.2,.7,.2,1) var(--rv-d,0ms)}
 html .preface .pre.rv,html .project > .rv{--rv-t:1s} html .project > .p-visual.rv{--rv-t:1.3s}
 html .rv.rv-in{opacity:1;transform:none}
+/* the intro block (icon, paragraphs, facts, button, all together) comes up like a watercolour wash: a soft, uneven bloom of light (painted once by script, the same
+   brush idea as the hero's washes) spreads from the middle and bleeds out past the block, its edges feathering wider as it
+   grows, while the whole block fades in. Then the mask is dropped. With reduced motion or no script the text is simply there. */
+@property --lu{syntax:'<percentage>';inherits:false;initial-value:0%}
+@property --lua{syntax:'<number>';inherits:false;initial-value:0}   /* an even veil under the bloom that reaches full by the end, so dropping the mask changes nothing */
+html .pre.lu{--lu:30%;--lua:0;opacity:0;-webkit-mask-image:var(--lu-img),linear-gradient(rgba(0,0,0,var(--lua)) 0 0);mask-image:var(--lu-img),linear-gradient(rgba(0,0,0,var(--lua)) 0 0);
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:50% 50%;mask-position:50% 50%;
+  -webkit-mask-size:var(--lu) var(--lu),100% 100%;mask-size:var(--lu) var(--lu),100% 100%;
+  transition:--lu 2.4s cubic-bezier(.4,0,.4,1),--lua 2.4s cubic-bezier(.55,0,.45,1),opacity 1.1s cubic-bezier(.35,0,.35,1)}
+html .pre.lu.lu-in{--lu:300%;--lua:1;opacity:1}
 .pre{grid-column:1 / -1;display:flex;flex-direction:column;align-items:flex-start;gap:var(--s-6)}
 .pre-icon{width:64px;height:64px;color:var(--ink);flex:none}
 .pre-text{max-width:var(--measure);text-wrap:pretty}
@@ -274,7 +284,7 @@ html .rv.rv-in .pre-facts::before{transform:none;transition:transform 1.1s cubic
 .headline.entering{animation:side-in 1.4s cubic-bezier(.2,.7,.2,1) .35s both}
 .sides.entering .side.on{animation:side-in 1.4s cubic-bezier(.2,.7,.2,1) .75s both}   /* the first line follows the title by 400ms, on the same path */
 .headline.waiting{opacity:0}
-.pre-copy{display:flex;flex-direction:column;gap:var(--s-4)}   /* paragraph to paragraph: 16px */
+.pre-copy{display:flex;flex-direction:column;gap:var(--s-4);align-self:stretch;min-width:0}   /* paragraph to paragraph: 16px. Always the column's full width, so a window made wider re-measures the real column, not the old set lines (they don't wrap) */
 .pre .pill{margin-top:var(--s-2)}
 @media (min-width:640px){ .pre{grid-column:2 / span 6} .pre-facts{grid-template-columns:repeat(3,minmax(0,1fr))} .pre-facts div:last-child:nth-child(odd){grid-column:auto} }
 @media (min-width:1024px){ .pre{grid-column:4 / span 6} }
