@@ -825,6 +825,7 @@ html.gal-open{overflow:hidden}
 .cs-body p{margin:0}
 .cs-fig{grid-column:1 / -1;margin:var(--s-5) 0 0;display:flex;flex-direction:column;gap:var(--s-3)}
 .cs-fig figcaption{color:var(--ink-2);max-width:40em}
+.cs-fig > figcaption{max-width:none}   /* a figure's own caption runs as wide as its image (starting where the text starts); captions inside cards keep 40em */
 @media (min-width:640px){ .cs-text{grid-column:1 / span 7} }
 @media (min-width:1024px){
   .cs-sec .cs-kicker{grid-column:1 / span 3;grid-row:1;align-self:baseline}
@@ -995,7 +996,9 @@ html.gal-open{overflow:hidden}
 .it-map{display:block;width:100%;height:auto;margin-top:var(--s-4)}
 .it-map.lq,.fs-card img.lq{background:none!important}   /* cut-outs: no blurred loading preview behind their transparent parts */
 .it-key{margin:var(--s-4) 0 0;padding:0;list-style:none;counter-reset:k;display:flex;flex-wrap:wrap;gap:var(--s-2) var(--s-5);font-size:var(--fs-small);color:#5D5970}
-.it-key li{counter-increment:k;display:flex;align-items:center;gap:.5em}
+.it-key li{counter-increment:k;display:flex;align-items:center;gap:.5em;white-space:nowrap}   /* each label stays on one line; from 640px the three sit in one row, on phones they stack */
+@media (max-width:639px){ .it-key{flex-direction:column} }
+@media (min-width:1024px){ .it-key{column-gap:var(--s-4)} }   /* the three labels need ~815px; at 1280 the row has ~830, so the 24px gap left only 1px to spare */
 .it-key li::before{content:counter(k);display:inline-grid;place-items:center;width:1.6em;height:1.6em;border-radius:50%;background:#6F72D9;color:#fff;font-size:.85em;font-weight:600}
 .it{margin:0;display:flex;flex-direction:column;gap:var(--s-3)}
 .cs-gap{height:var(--s-5)}
