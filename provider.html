@@ -1654,8 +1654,10 @@ html[data-depth="dive"] .depth-tg .dp-bead{transform:translateX(100%)}
     const stop = end ? end.getBoundingClientRect().top - 48 : Infinity, bottom = innerHeight / 2 + nav.offsetHeight / 2;
     nav.style.setProperty('--push', Math.min(0, stop - bottom) + 'px');
     const done = end && end.getBoundingClientRect().bottom < 0;
+    // the full-width reviews: once their section reaches the index, it stays hidden (it would sit on top of the reviews)
+    const live = document.querySelector('.cs-live .lv-head') || document.querySelector('.cs-live'), over = live && live.getBoundingClientRect().top < bottom + 24;
     const quest = document.querySelector('.cs-quest'), past = !quest || quest.getBoundingClientRect().bottom < innerHeight * .15;   // after the cards, which are centred on the whole page
-    nav.classList.toggle('show', past && tops[0] < innerHeight * .9 && !done);
+    nav.classList.toggle('show', past && tops[0] < innerHeight * .9 && !done && !over);
     const i = Math.max(0, k); links.forEach((a, j) => a.classList.toggle('on', j === i));
     const lr = list.getBoundingClientRect(), mid = el => { const r = el.getBoundingClientRect(); return r.top - lr.top + r.height / 2 - 3.5; };
     let y = mid(links[i]);
