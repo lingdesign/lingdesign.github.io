@@ -75,7 +75,7 @@ Shorter moments from the work, on the home page:
 - **Provider workshop:** turning a team's known problems into a plan in one afternoon, with ideas to ship now and ideas for work already planned.
 
 ### Beyond healthcare
-- **[Athleo.ai](https://athleo.ai)** (design consultant, 2025–present): a sports video editing app for youth athletes, parents and coaches, designed from prototype to paid launch with a three-person team.
+- **[Athleo.ai](https://athleo.ai)** (design consultant, 2025–present): a sports video editing app for youth athletes, parents and coaches, designed from prototype to paid launch with a five-person team.
 - **[Glasswork](https://glasswork.vercel.app/)** (side project, built with AI): put any photo behind glass, from reeded and frosted to Haitang and azulejo. Free in the browser, and your photos stay with you.
 
 ### Archive
