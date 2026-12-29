@@ -1315,7 +1315,7 @@ function build(reframe){
     floorY = 0;
   } else {
     // floor close enough that the piece's shadow reads in frame
-    floorY = root.bottom - clamp((root.top-root.bottom)*1.4, 600, 1600);
+    floorY = root.bottom - ((LAYOUT ? LAYOUT.land : stage.clientWidth >= stage.clientHeight*1.15) ? clamp((root.top-root.bottom)*1.4, 600, 1600) : clamp((root.top-root.bottom)*.3, 160, 450));
     const line = new THREE.Mesh(geo(new THREE.CylinderGeometry(.35,.35,6000,6)), track(new THREE.MeshStandardMaterial({color:0xbfc3c7, roughness:.35, metalness:.2, transparent:true, opacity:.55})));
     line.position.y = 3000+7; ROOTG.add(line);
   }
@@ -1670,6 +1670,17 @@ if (/[?&]tune\b/.test(location.search)){
   const b = document.createElement('button'); b.textContent = 'Replay'; b.onclick = () => STUDY && show(STUDY.seed, false, true); T.appendChild(b);
   const c = document.createElement('button'); c.textContent = 'Copy values'; c.style.background = '#444';
   c.onclick = () => { try{ navigator.clipboard.writeText(JSON.stringify(ASMCFG)); c.textContent = 'Copied'; }catch(e){ c.textContent = JSON.stringify(ASMCFG); } }; T.appendChild(c);
+  // the study on screen, in the form the hero's rotation uses (seed + saved settings)
+  const sb = document.createElement('button'); sb.textContent = 'Copy this study'; sb.style.background = '#444';
+  sb.onclick = () => {
+    if (!STUDY) return;
+    const keys = ['base','colors','complexity','finish','form','glassFinish','glassTint','metal','mode','mount','paint','palette','wire'], s = {};
+    for (const k of keys) if (S[k] !== undefined) s[k] = Array.isArray(S[k]) ? S[k].slice() : S[k];
+    if (STUDY.baseType) s.base = STUDY.baseType;
+    const txt = JSON.stringify({ seed:STUDY.seed, s });
+    navigator.clipboard.writeText(txt).then(() => { sb.textContent = 'Copied No. ' + STUDY.seed; }, () => { sb.textContent = txt; sb.style.whiteSpace = 'normal'; sb.style.fontSize = '10px'; });
+  };
+  T.appendChild(sb);
   document.body.appendChild(T);
 }
 // ?test: lets a script step the clock frame by frame (the live loop stops drawing)
@@ -1729,7 +1740,7 @@ function reportWorld(){
   try{ parent.postMessage({type:'world', hz, sx, sy}, location.origin); }catch(e){}
 }
 // the studies Ling picked from her Equipoise library (seed + saved settings); the page supplies the world, so no backdrop
-const CURATED = [{"seed":71085,"s":{"base":"figure","colors":["#C8302A","#F0B82B","#1F4E8D","#151515","#EEEBE3"],"complexity":3,"finish":"brushed","form":"freeform","glassFinish":"clear","glassTint":"sea","metal":"brass","mode":"glass","mount":"standing","paint":"satin","palette":"calder","wire":"auto"}},{"seed":85731,"s":{"base":"cradle","colors":["#B5121B","#D92B22","#141414","#F3F3F0","#7C0D12"],"complexity":4,"finish":"mirror","form":"freeform","metal":"copper","mode":"metal","mount":"standing","paint":"satin","palette":"inkred","wire":"steel"}},{"seed":65447,"s":{"base":"arch","colors":["#B5121B","#D92B22","#141414","#F3F3F0","#7C0D12"],"complexity":3,"finish":"brushed","form":"freeform","metal":"silver","mode":"metal","mount":"standing","paint":"satin","palette":"inkred","wire":"auto"}},{"seed":14335,"s":{"base":"arch","colors":["#B5121B","#D92B22","#141414","#F3F3F0","#7C0D12"],"complexity":3,"finish":"mirror","form":"freeform","metal":"silver","mode":"metal","mount":"standing","paint":"satin","palette":"inkred","wire":"auto"}},{"seed":3200,"s":{"base":"cairn","colors":["#C8302A","#F0B82B","#1F4E8D","#151515","#EEEBE3"],"complexity":3,"finish":"brushed","form":"freeform","glassFinish":"frosted","glassTint":"rose","metal":"brass","mode":"glass","mount":"standing","paint":"satin","palette":"calder","wire":"steel"}}];
+const CURATED = [{"seed":71085,"s":{"base":"figure","colors":["#C8302A","#F0B82B","#1F4E8D","#151515","#EEEBE3"],"complexity":3,"finish":"brushed","form":"freeform","glassFinish":"clear","glassTint":"sea","metal":"brass","mode":"glass","mount":"standing","paint":"satin","palette":"calder","wire":"auto"}},{"seed":85731,"s":{"base":"cradle","colors":["#B5121B","#D92B22","#141414","#F3F3F0","#7C0D12"],"complexity":4,"finish":"mirror","form":"freeform","metal":"copper","mode":"metal","mount":"standing","paint":"satin","palette":"inkred","wire":"steel"}},{"seed":65447,"s":{"base":"arch","colors":["#B5121B","#D92B22","#141414","#F3F3F0","#7C0D12"],"complexity":3,"finish":"brushed","form":"freeform","metal":"silver","mode":"metal","mount":"standing","paint":"satin","palette":"inkred","wire":"auto"}},{"seed":14335,"s":{"base":"arch","colors":["#B5121B","#D92B22","#141414","#F3F3F0","#7C0D12"],"complexity":3,"finish":"mirror","form":"freeform","metal":"silver","mode":"metal","mount":"standing","paint":"satin","palette":"inkred","wire":"auto"}},{"seed":3200,"s":{"base":"cairn","colors":["#C8302A","#F0B82B","#1F4E8D","#151515","#EEEBE3"],"complexity":3,"finish":"brushed","form":"freeform","glassFinish":"frosted","glassTint":"rose","metal":"brass","mode":"glass","mount":"standing","paint":"satin","palette":"calder","wire":"steel"}},{"seed":13283,"s":{"base":"creature","colors":["#B5121B","#2237d8","#141414","#F3F3F0","#b5121b"],"complexity":4,"finish":"brushed","form":"branching","glassFinish":"clear","glassTint":"sea","metal":"silver","mode":"mixed","mount":"hanging","paint":"gloss","palette":"custom","wire":"steel"}}];
 let CUR = 0;
 function showCurated(i){
   CUR = (i + CURATED.length) % CURATED.length;
